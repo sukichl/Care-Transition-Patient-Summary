@@ -62,6 +62,8 @@
     .allergies { --accent: #e0a030; }
     .immunizations { --accent: #6aa86a; }
     .procedures { --accent: #9a7bb5; }
+    .encounters { --accent: #5b8fb9; }
+    .careplans { --accent: #b5708f; }
     .welcome { --accent: #1f6f6b; }
 
     .count {
@@ -178,7 +180,7 @@
     <!-- Signed-out view. Hidden once sign-in has finished. -->
     <section id="signed-out" class="card welcome" aria-labelledby="signed-out-title">
       <h2 id="signed-out-title">Welcome</h2>
-      <p>Sign in as the patient to see your medications, allergies, problems, immunizations, results and procedures in one place, and to share them with your care team.</p>
+      <p>Sign in as the patient to see your hospital stay, medications, allergies, problems, care plan, immunizations, results and procedures in one place, and to share them with your care team.</p>
       <div class="links-row">
         <a class="button" href="./launch.html">Sign in</a>
         <a href="./health.html">Health check</a>
@@ -204,6 +206,24 @@
             </dl>
           </div>
         </div>
+      </section>
+
+      <section class="card encounters" aria-labelledby="encounters-title">
+        <div class="card-head">
+          <h2 id="encounters-title">Admission and discharge details</h2>
+          <label class="toggle"><input type="checkbox" class="switch" role="switch" data-section="encounters" checked><span class="toggle-text">Included in shared summary</span></label>
+        </div>
+        <p id="encounters-status" role="status">Loading…</p>
+        <ul id="encounters-list" class="items" hidden></ul>
+      </section>
+
+      <section class="card careplans" aria-labelledby="careplans-title">
+        <div class="card-head">
+          <h2 id="careplans-title">Care plan</h2>
+          <label class="toggle"><input type="checkbox" class="switch" role="switch" data-section="careplans" checked><span class="toggle-text">Included in shared summary</span></label>
+        </div>
+        <p id="careplans-status" role="status">Loading…</p>
+        <ul id="careplans-list" class="items" hidden></ul>
       </section>
 
       <section class="card medications" aria-labelledby="medications-title">
@@ -251,6 +271,7 @@
           <h2 id="results-title">Recent results</h2>
           <label class="toggle"><input type="checkbox" class="switch" role="switch" data-section="results"><span class="toggle-text">Not included in shared summary</span></label>
         </div>
+        <p id="results-intro" class="note">Shows only the most recent value of each test.</p>
         <p id="results-status" role="status">Loading results…</p>
         <div id="results-wrap" hidden>
           <table class="results-table">
@@ -298,14 +319,33 @@
   <script>
     // LOINC codes for the results this page shows.
     var LOINC = "http://loinc.org";
-    var CODES = {
-      height: "8302-2",
-      bpPanel: "85354-9",
-      systolic: "8480-6",
-      diastolic: "8462-4",
-      hdl: "2085-9",
-      ldl: "13457-7"
-    };
+    // Blood pressure is read from a panel, or from separate systolic and diastolic results.
+    var CODES = { bpPanel: "85354-9", systolic: "8480-6", diastolic: "8462-4" };
+
+    // The tests in Recent results, in the order shown: body measures and vital signs
+    // first, then lab results. a test only gets a row when the patient has a result (if
+    // there is no result). The others only appear when the patient has a result.
+    // A test can list several LOINC codes that mean the same thing; the most recent
+    // result across them is shown.
+    var TESTS = [
+      { label: "Height", codes: ["8302-2"] },
+      { label: "Weight", codes: ["29463-7"] },
+      { label: "Body mass index", codes: ["39156-5"] },
+      { label: "Blood pressure", isBp: true },
+      { label: "Heart rate", codes: ["8867-4"] },
+      { label: "Respiratory rate", codes: ["9279-1"] },
+      { label: "Oxygen saturation", codes: ["59408-5", "2708-6"] },
+      { label: "Body temperature", codes: ["8310-5"] },
+      { label: "Blood glucose", codes: ["2339-0", "2345-7", "15074-8"] },
+      { label: "HbA1c", codes: ["4548-4"] },
+      { label: "Total cholesterol", codes: ["2093-3"] },
+      { label: "HDL", codes: ["2085-9"] },
+      { label: "LDL", codes: ["13457-7", "18262-6"] },
+      { label: "Triglycerides", codes: ["2571-8"] },
+      { label: "Creatinine", codes: ["38483-4", "2160-0"] },
+      { label: "eGFR", codes: ["33914-3", "48642-3", "62238-1"] },
+      { label: "Potassium", codes: ["6298-4", "2823-3"] }
+    ];
 
     var params = new URLSearchParams(location.search);
     var cameBackFromAuth = params.has("code") || params.has("error") || params.has("state");
@@ -346,7 +386,7 @@
           showStatusError("results-status", "We could not load your recent results. Sign out and sign in again, then try once more.", error);
         });
 
-      // One read per clinical section (medications, allergies, problems, immunizations, procedures).
+      // One read per clinical section (hospital stays, care plan, medications, allergies, problems, immunizations, procedures).
       var sectionsDone = SECTIONS.map(function (spec) {
         return loadSection(client, spec)
           .then(function (items) {
@@ -379,45 +419,50 @@
       document.getElementById("identity").hidden = false;
     }
 
-    // Requests: four read-only Observation searches for the signed-in patient,
-    // using client.patient.id (never a hardcoded id). One search each for
-    // height, blood pressure, HDL and LDL, newest first, so a patient with
-    // many readings of one test cannot push out the others.
+    // Requests: one read-only Observation search per test in TESTS for the signed-in
+    // patient, using client.patient.id (never a hardcoded id), newest first. One search
+    // each, so a patient with many readings of one test cannot push out the others.
     // Reads: Observation.code, effective/issued dates, valueQuantity, component.
-    // Returns the values to show plus a count, so the page can tell "no data" apart.
+    // Returns one entry per test (the most recent value), the Observation resources
+    // that are shown (for the QR code), and a count so the page can tell "no data" apart.
     function loadResults(client) {
       var patientId = client.patient && client.patient.id;
       if (!patientId) {
         return Promise.reject(new Error("No patient was selected at sign-in."));
       }
-      return Promise.all([
-        searchObservations(client, patientId, [CODES.height]),
-        searchObservations(client, patientId, [CODES.bpPanel, CODES.systolic, CODES.diastolic]),
-        searchObservations(client, patientId, [CODES.hdl]),
-        searchObservations(client, patientId, [CODES.ldl])
-      ]).then(function (lists) {
-        return {
-          resources: [],
-          total: lists[0].length + lists[1].length + lists[2].length + lists[3].length,
-          height: latestQuantity(lists[0], CODES.height),
-          bloodPressure: readBloodPressure(lists[1]),
-          hdl: latestQuantity(lists[2], CODES.hdl),
-          ldl: latestQuantity(lists[3], CODES.ldl)
-        };
-      }).then(function (data) {
-        // Keep the exact Observation resources that are on screen, for the health link.
-        [data.height, data.bloodPressure, data.hdl, data.ldl].forEach(function (row) {
-          if (row && row.resources) data.resources = data.resources.concat(row.resources);
+      return Promise.all(TESTS.map(function (test) {
+        var codes = test.isBp ? [CODES.bpPanel, CODES.systolic, CODES.diastolic] : test.codes;
+        return searchObservations(client, patientId, codes, test.isBp ? 10 : 5);
+      })).then(function (lists) {
+        var data = { total: 0, rows: [], resources: [] };
+        TESTS.forEach(function (test, i) {
+          data.total += lists[i].length;
+          if (test.isBp) {
+            var bp = readBloodPressure(lists[i]);
+            data.rows.push({ label: test.label, isBp: true, bp: bp });
+            if (bp) data.resources = data.resources.concat(bp.resources);
+          } else {
+            var latest = latestQuantity(lists[i], test.codes);
+            data.rows.push({ label: test.label, latest: latest });
+            if (latest) data.resources = data.resources.concat(latest.resources);
+          }
         });
         return data;
       });
     }
+
+    // Encounter classes shown: inpatient, acute, non-acute inpatient and emergency visits.
+    var STAY_CLASSES = ["IMP", "ACUTE", "NONAC", "EMER"];
 
     // The clinical sections. Each is one read-only search for the signed-in patient.
     // "query" asks the server for active or completed items where that applies.
     // "refine" then trims what comes back to what a receiving clinician needs
     // (see the refine functions below). The empty message shows when nothing is left.
     var SECTIONS = [
+      { key: "encounters", type: "Encounter", noun: "hospital stays", query: "&class=" + STAY_CLASSES.join(",") + "&_sort=-date",
+        empty: "No hospital stays recorded", describe: describeEncounter, refine: refineEncounters },
+      { key: "careplans", type: "CarePlan", noun: "care plan", query: "&status=active",
+        empty: "No active care plan recorded", describe: describeCarePlan, refine: refineCarePlans },
       { key: "medications", type: "MedicationRequest", noun: "medications", query: "&status=active",
         empty: "No current medications recorded", describe: describeMedication, refine: refineMedications },
       { key: "allergies", type: "AllergyIntolerance", noun: "allergies", query: "&clinical-status=active",
@@ -588,6 +633,119 @@
         return latest;
       });
       return kept.sort(newestFirst(procedureDate, function (r) { return stripTag(codeText(r.code)); }));
+    }
+
+    // ---- Admission and discharge details (Encounter) ----
+    // How many of the most recent stays to show.
+    var MAX_STAYS = 3;
+
+    // The admission date of a stay: Encounter.period.start.
+    function encounterStart(item) { return (item.period && item.period.start) || ""; }
+
+    // Turns a FHIR status code such as "in-progress" into "In progress".
+    function statusText(status) {
+      var text = String(status || "").replace(/-/g, " ");
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+
+    // Stays: keep hospital stays only (class in STAY_CLASSES), not planned ones.
+    // Newest admission first, and only the most recent MAX_STAYS.
+    function refineEncounters(items) {
+      var stays = items.filter(function (item) {
+        return item.class && STAY_CLASSES.indexOf(item.class.code) !== -1 && item.status !== "planned";
+      });
+      return stays.sort(newestFirst(encounterStart)).slice(0, MAX_STAYS);
+    }
+
+    // Reads: Encounter.type, period.start (admitted), period.end (discharged), status,
+    // serviceProvider.display (hospital), location display, hospitalization.dischargeDisposition,
+    // reasonCode. Shows one line per stay with labelled details. A stay with no end date
+    // says "Not yet discharged" if still in progress, otherwise "Not recorded".
+    function describeEncounter(resource) {
+      var details = [];
+      var start = formatDate(encounterStart(resource));
+      var end = formatDate((resource.period && resource.period.end) || "");
+      details.push("Admitted: " + (start || "Not recorded"));
+      details.push("Discharged: " + (end || (resource.status === "in-progress" ? "Not yet discharged" : "Not recorded")));
+      var hospital = resource.serviceProvider && resource.serviceProvider.display;
+      if (hospital) details.push("Hospital: " + hospital);
+      var first = Array.isArray(resource.location) && resource.location[0] && resource.location[0].location;
+      if (first && first.display && first.display !== hospital) details.push("Location: " + first.display);
+      var disposition = resource.hospitalization && stripTag(codeText(resource.hospitalization.dischargeDisposition));
+      if (disposition) details.push("Discharged to: " + disposition);
+      var reason = Array.isArray(resource.reasonCode) ? stripTag(codeText(resource.reasonCode[0])) : "";
+      if (reason) details.push("Reason: " + reason);
+      if (resource.status) details.push("Status: " + statusText(resource.status));
+      var type = Array.isArray(resource.type) ? stripTag(codeText(resource.type[0])) : "";
+      var fallback = resource.class && resource.class.code === "EMER" ? "Emergency visit" : "Hospital stay";
+      return { text: type || fallback, details: details, dateLabel: "", date: "" };
+    }
+
+    // ---- Care plan (CarePlan) ----
+    // Most activities to list under one care plan.
+    var MAX_ACTIVITIES = 10;
+
+    // The start date of a plan: period.start, else created.
+    function carePlanStart(item) { return (item.period && item.period.start) || item.created || ""; }
+
+    // Reads: CarePlan.title, else the first category that is not the generic
+    // "assessment and plan" label. Returns "Care plan" if nothing is usable.
+    function carePlanName(item) {
+      if (item.title) return item.title;
+      var categories = Array.isArray(item.category) ? item.category : [];
+      for (var i = 0; i < categories.length; i++) {
+        var text = stripTag(codeText(categories[i]));
+        if (text && !/assess/i.test(text)) return text;
+      }
+      return "Care plan";
+    }
+
+    // Care plans: active only. If the same plan appears more than once, show the
+    // most recent. Newest first.
+    function refineCarePlans(items) {
+      var kept = [];
+      var indexByName = {};
+      items.forEach(function (item) {
+        var key = carePlanName(item).toLowerCase();
+        if (indexByName[key] !== undefined) {
+          var i = indexByName[key];
+          if (timeOf(carePlanStart(item), -Infinity) > timeOf(carePlanStart(kept[i]), -Infinity)) kept[i] = item;
+          return;
+        }
+        indexByName[key] = kept.length;
+        kept.push(item);
+      });
+      return kept.sort(newestFirst(carePlanStart, carePlanName));
+    }
+
+    // Reads: CarePlan.title or category, description, status, goal[].display,
+    // activity[].detail (description or code, and status), period.start or created.
+    // Shows the plan name, its description and status, any named goals, and its
+    // planned activities (up to MAX_ACTIVITIES). Goals appear only when the plan names
+    // them, because the Goal resource itself is not read.
+    function describeCarePlan(resource) {
+      var details = [];
+      if (resource.description) details.push(resource.description);
+      if (resource.status) details.push("Status: " + statusText(resource.status));
+      (Array.isArray(resource.goal) ? resource.goal : []).forEach(function (goal) {
+        if (goal && goal.display) details.push("Goal: " + goal.display);
+      });
+      var lines = [];
+      (Array.isArray(resource.activity) ? resource.activity : []).forEach(function (activity) {
+        var detail = activity && activity.detail;
+        var name = (detail && (detail.description || stripTag(codeText(detail.code))))
+          || (activity && activity.reference && activity.reference.display) || "";
+        if (!name) return;
+        lines.push("Activity: " + name + (detail && detail.status ? " (" + statusText(detail.status).toLowerCase() + ")" : ""));
+      });
+      lines.slice(0, MAX_ACTIVITIES).forEach(function (line) { details.push(line); });
+      if (lines.length > MAX_ACTIVITIES) details.push("and " + (lines.length - MAX_ACTIVITIES) + " more activities");
+      return {
+        text: carePlanName(resource),
+        details: details,
+        dateLabel: resource.period && resource.period.start ? "Since" : "Created",
+        date: carePlanStart(resource)
+      };
     }
 
     // ---- Problem categories: pills and the filter ----
@@ -861,13 +1019,13 @@
       return wrap;
     }
 
-    // Requests: GET Observation?patient=<id>&code=<system|code,...>&_sort=-date.
+    // Requests: GET Observation?patient=<id>&code=<system|code,...>&_sort=-date&_count=<n>.
     // Reads: Observation.status, to drop entries marked as mistakes or cancelled.
     // Returns a plain array of Observation resources (possibly empty).
-    function searchObservations(client, patientId, codes) {
+    function searchObservations(client, patientId, codes, count) {
       var codeParam = codes.map(function (code) { return encodeURIComponent(LOINC + "|" + code); }).join(",");
       var url = "Observation?patient=" + encodeURIComponent(patientId)
-        + "&code=" + codeParam + "&_sort=-date&_count=20";
+        + "&code=" + codeParam + "&_sort=-date&_count=" + (count || 5);
       return searchResources(client, url, "Observation");
     }
 
@@ -904,11 +1062,15 @@
     }
 
     // Reads: Observation.valueQuantity (value and unit) of the newest observation
-    // with the given code. Returns { quantity, date } or null if none exist.
+    // whose code matches the given LOINC code (or any of several codes).
+    // Returns { quantity, date, resources } or null if none exist.
     // quantity is null when that newest observation has no number, which the
-    // student sees as "Not recorded".
+    // student sees as "Not recorded" (a test with no number is left out).
     function latestQuantity(list, code) {
-      var match = mostRecent(list.filter(function (item) { return hasCode(item.code, code); }));
+      var codes = [].concat(code);
+      var match = mostRecent(list.filter(function (item) {
+        return codes.some(function (one) { return hasCode(item.code, one); });
+      }));
       if (!match) return null;
       return { quantity: toQuantity(match.valueQuantity), date: observationDate(match), resources: [match] };
     }
@@ -960,29 +1122,28 @@
 
     // Requests nothing. Takes the data from loadResults() and fills the
     // "Recent results" table. The student should see columns Test, Result and
-    // Unit, with the result date under the test name. Blood pressure has two
-    // rows (systolic and diastolic). A missing value says "Not recorded". If the
-    // searches found nothing at all, one empty message replaces the table.
+    // Unit, with the result date under the test name. A test only appears when
+    // the patient has a number for it. Blood pressure has two rows (systolic and
+    // diastolic). If no test has a number, one empty message replaces the table.
     function renderResults(data) {
       var status = document.getElementById("results-status");
       status.hidden = false;
-      if (data.total === 0) {
-        status.textContent = "The sandbox patient has no matching observations (height, blood pressure, HDL or LDL).";
-        return;
-      }
-
       var body = document.getElementById("results-body");
       body.textContent = "";
-      addResultRow(body, "Height", data.height && data.height.quantity, data.height && data.height.date);
-      var bp = data.bloodPressure;
-      if (bp) {
-        addResultRow(body, "Blood pressure (systolic)", bp.systolic, bp.date);
-        addResultRow(body, "Blood pressure (diastolic)", bp.diastolic, bp.date);
-      } else {
-        addResultRow(body, "Blood pressure", null, "");
+      var shown = 0;
+      data.rows.forEach(function (row) {
+        if (row.isBp) {
+          if (row.bp && row.bp.systolic) { addResultRow(body, "Blood pressure (systolic)", row.bp.systolic, row.bp.date); shown++; }
+          if (row.bp && row.bp.diastolic) { addResultRow(body, "Blood pressure (diastolic)", row.bp.diastolic, row.bp.date); shown++; }
+          return;
+        }
+        var quantity = row.latest && row.latest.quantity;
+        if (quantity) { addResultRow(body, row.label, quantity, row.latest.date); shown++; }
+      });
+      if (shown === 0) {
+        status.textContent = "The sandbox patient has no matching observations.";
+        return;
       }
-      addResultRow(body, "HDL", data.hdl && data.hdl.quantity, data.hdl && data.hdl.date);
-      addResultRow(body, "LDL", data.ldl && data.ldl.quantity, data.ldl && data.ldl.date);
 
       status.hidden = true;
       document.getElementById("results-wrap").hidden = false;
@@ -1057,19 +1218,24 @@
       return String(Math.round(value * 10) / 10);
     }
 
-    // Shows the common UCUM blood pressure unit the way patients write it.
+    // Shows UCUM units the way patients read them: "mm[Hg]" becomes "mmHg", "Cel"
+    // becomes "°C", and braces such as "{1.73_m2}" are tidied to plain text.
     function displayUnit(unit) {
-      return unit === "mm[Hg]" ? "mmHg" : (unit || "");
+      var known = { "mm[Hg]": "mmHg", "Cel": "\u00B0C", "[degF]": "\u00B0F", "[lb_av]": "lb", "[in_i]": "in" };
+      if (!unit) return "";
+      if (known[unit]) return known[unit];
+      return unit.replace(/\{([^}]*)\}/g, "$1").replace(/_/g, " ");
     }
 
     // What has been loaded so far (null means not loaded or failed). The QR code is
     // built from this, limited to the sections the patient switched on.
-    var shareData = { patient: null, medications: null, allergies: null, conditions: null, immunizations: null, results: null, procedures: null };
+    var shareData = { patient: null, encounters: null, careplans: null, medications: null, allergies: null, conditions: null, immunizations: null, results: null, procedures: null };
     var loadingFinished = false;
     var creating = false;
     // Sections in the order they appear on the page, with their names.
-    var SECTION_ORDER = ["medications", "allergies", "conditions", "immunizations", "results", "procedures"];
-    var SECTION_NAMES = { medications: "Current medications", allergies: "Allergies", conditions: "Active problems",
+    var SECTION_ORDER = ["encounters", "careplans", "medications", "allergies", "conditions", "immunizations", "results", "procedures"];
+    var SECTION_NAMES = { encounters: "Admission and discharge details", careplans: "Care plan",
+      medications: "Current medications", allergies: "Allergies", conditions: "Active problems",
       immunizations: "Immunizations", results: "Recent results", procedures: "Procedures" };
 
     Array.prototype.forEach.call(document.querySelectorAll("input[data-section]"), function (box) {
@@ -1250,8 +1416,8 @@
     }
 
     // Builds an International Patient Summary document from the Patient and only the
-    // sections switched on (MedicationRequest, AllergyIntolerance, Condition, Immunization,
-    // Observation, Procedure), exactly as shown on the page (including the problem filter). Nothing else is added.
+    // sections switched on (Encounter, MedicationRequest, AllergyIntolerance, Condition,
+    // CarePlan, Immunization, Observation, Procedure), exactly as shown on the page (including the problem filter). Nothing else is added.
     // References to the patient point at the Patient inside the document, and references
     // to resources that are not in the document are removed.
     // A switched-on section with no items says "unavailable: none recorded". Problems,
@@ -1265,13 +1431,17 @@
       function entriesFor(list, patientField) {
         return list.map(function (resource) {
           var copy = JSON.parse(JSON.stringify(resource));
-          dropOutsideReferences(copy);
+          if (copy.resourceType === "Encounter") cleanEncounter(copy);
+          else if (copy.resourceType === "CarePlan") cleanCarePlan(copy);
+          else dropOutsideReferences(copy);
           copy[patientField] = { reference: patientEntry.fullUrl };
           return entry(copy);
         });
       }
 
       var parts = [
+        { key: "encounters", title: "Hospital stays", code: "46240-8", field: "subject", list: data.encounters, required: false },
+        { key: "careplans", title: "Plan of care", code: "18776-5", field: "subject", list: data.careplans, required: false },
         { key: "medications", title: "Medications", code: "10160-0", field: "subject", list: data.medications, required: true },
         { key: "allergies", title: "Allergies and intolerances", code: "48765-2", field: "patient", list: data.allergies, required: true },
         { key: "conditions", title: "Problems", code: "11450-4", field: "subject", list: data.conditions, required: true },
@@ -1323,6 +1493,49 @@
           ? { display: resource.medicationReference.display } : undefined;
         if (!resource.medicationReference) delete resource.medicationReference;
       }
+    }
+
+    // Returns a reference reduced to its display name, or undefined if it has none.
+    function displayOnly(reference) {
+      return reference && reference.display ? { display: reference.display } : undefined;
+    }
+
+    // Prepares an Encounter for the document: keeps the hospital and location names
+    // (as text only) and the discharge details, and removes references to practitioners,
+    // diagnoses and other resources that are not in the document.
+    function cleanEncounter(resource) {
+      var provider = displayOnly(resource.serviceProvider);
+      var places = (Array.isArray(resource.location) ? resource.location : []).map(function (item) {
+        var place = displayOnly(item && item.location);
+        return place ? { location: place } : null;
+      }).filter(Boolean);
+      ["participant", "diagnosis", "account", "episodeOfCare", "basedOn", "partOf", "appointment",
+        "reasonReference", "serviceProvider", "location"].forEach(function (field) { delete resource[field]; });
+      if (provider) resource.serviceProvider = provider;
+      if (places.length) resource.location = places;
+      if (resource.hospitalization) {
+        ["origin", "destination"].forEach(function (field) {
+          var shown = displayOnly(resource.hospitalization[field]);
+          if (shown) resource.hospitalization[field] = shown; else delete resource.hospitalization[field];
+        });
+      }
+    }
+
+    // Prepares a CarePlan for the document: keeps its text, status, dates, named goals
+    // and activity details, and removes references to people, teams and other resources
+    // that are not in the document.
+    function cleanCarePlan(resource) {
+      var goals = (Array.isArray(resource.goal) ? resource.goal : []).map(displayOnly).filter(Boolean);
+      ["author", "contributor", "careTeam", "addresses", "supportingInfo", "goal", "encounter",
+        "basedOn", "replaces", "partOf"].forEach(function (field) { delete resource[field]; });
+      if (goals.length) resource.goal = goals;
+      var activities = (Array.isArray(resource.activity) ? resource.activity : []).map(function (activity) {
+        if (!activity || !activity.detail) return null;
+        var detail = Object.assign({}, activity.detail);
+        ["performer", "location", "goal", "productReference", "reasonReference"].forEach(function (field) { delete detail[field]; });
+        return { detail: detail };
+      }).filter(Boolean);
+      if (activities.length) resource.activity = activities; else delete resource.activity;
     }
 
     // Wraps a resource as a Bundle entry with a urn:uuid fullUrl.
