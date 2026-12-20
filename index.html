@@ -3,143 +3,227 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My health record | SMART Patient App</title>
+  <title>My health summary | SMART Patient App</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
     /* Static styles only. System fonts, no external stylesheet. */
-    :root { color-scheme: light; }
+    :root {
+      color-scheme: light;
+      --ink: #2b2623;       /* main text */
+      --muted: #5c534b;     /* secondary text (7:1 on white) */
+      --line: #eadfd2;      /* soft dividers */
+      --bg: #fbf6ef;        /* warm page background */
+      --card: #fffdfa;      /* card background */
+      --teal: #1f6f6b;      /* main action colour (white text passes AA) */
+      --teal-dark: #17524f;
+      --link: #1c5f8a;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
     body {
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       font-size: 1.0625rem;          /* 17px: comfortable body text */
-      line-height: 1.5;
-      color: #1a1a1a;
-      background: #ffffff;
+      line-height: 1.55;
+      color: var(--ink);
+      background: var(--bg);
       margin: 0;
       padding: 1rem;
     }
-    main { max-width: 40rem; margin: 0 auto; }
-    h1 { font-size: 1.6rem; line-height: 1.2; margin: 0.5rem 0 1rem; }
-    h2 { font-size: 1.2rem; margin: 0 0 0.5rem; }
-    a { color: #0b4f9c; text-decoration: underline; }
-    a:focus-visible { outline: 3px solid #0b4f9c; outline-offset: 2px; }
+    main { max-width: 42rem; margin: 0 auto; }
+    .page-header { padding: 0.75rem 0.25rem 1rem; }
+    h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 0.35rem; }
+    h2 { font-size: 1.2rem; line-height: 1.3; margin: 0 0 0.6rem; }
+    p { margin: 0 0 0.6rem; }
+    .lede { color: var(--muted); margin: 0; }
+    a { color: var(--link); text-decoration: underline; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+    a:focus-visible, button:focus-visible, textarea:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
 
-    section {
-      border: 1px solid #6b6b6b;
-      border-radius: 0.5rem;
-      padding: 1rem;
+    /* Cards. The coloured left edge is decoration; every card also has a heading. */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-left: 6px solid var(--accent, #c9b8a3);
+      border-radius: 1rem;
+      padding: 1.1rem 1.1rem 1.1rem 1rem;
       margin-bottom: 1rem;
+      box-shadow: 0 1px 3px rgba(80, 50, 20, 0.08);
+    }
+    .patient { --accent: #c98b6b; }
+    .share { --accent: #1f6f6b; }
+    .problems { --accent: #d9705b; }
+    .results { --accent: #2f8f8a; }
+    .medications { --accent: #6b79c7; }
+    .allergies { --accent: #e0a030; }
+    .immunizations { --accent: #6aa86a; }
+    .welcome { --accent: #1f6f6b; }
+
+    .count {
+      display: inline-block; margin-left: 0.5rem; min-width: 1.7rem; padding: 0 0.5rem;
+      border-radius: 999px; background: #f1e6d8; color: var(--ink);
+      font-size: 0.9rem; font-weight: 700; text-align: center; vertical-align: middle;
     }
 
-    /* Label/value rows. Stacked on a phone, side by side on wider screens. */
-    dl.rows { margin: 0; }
-    .row { padding: 0.6rem 0; border-top: 1px solid #c8c8c8; }
-    .row:first-child { border-top: 0; padding-top: 0; }
-    .row dt { font-weight: 700; }
-    .row dd { margin: 0; }
-    .value { font-size: 1.2rem; font-weight: 600; }
-    .date { display: block; font-size: 0.95rem; color: #444444; }
-    .missing { font-style: italic; }
-    @media (min-width: 32rem) {
-      .row { display: grid; grid-template-columns: 11rem 1fr; gap: 0.75rem; }
+    /* Patient card */
+    .identity { display: flex; align-items: center; gap: 1rem; }
+    .avatar {
+      flex: none; width: 3.5rem; height: 3.5rem; border-radius: 50%;
+      background: #f3d9cf; color: #7a3a2a; font-size: 1.5rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
     }
+    .patient-name { font-size: 1.4rem; font-weight: 700; line-height: 1.25; margin: 0; }
+    .facts { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0.4rem 0 0; }
+    .facts dt { font-size: 0.85rem; color: var(--muted); }
+    .facts dd { margin: 0; font-weight: 600; }
 
+    /* Results table: test, result and unit in separate columns */
+    .results-table { width: 100%; border-collapse: collapse; }
+    .results-table th, .results-table td { text-align: left; padding: 0.7rem 0.5rem; border-top: 1px solid var(--line); vertical-align: top; }
+    .results-table thead th { font-size: 0.85rem; color: var(--muted); border-top: 0; border-bottom: 2px solid var(--line); }
+    .results-table tbody th { font-weight: 600; width: 50%; }
+    .result-value { font-weight: 700; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+    .missing { font-style: italic; font-weight: 600; }
+
+    .date { display: block; font-size: 0.9rem; font-weight: 400; color: var(--muted); }
+    .detail { display: block; font-size: 0.95rem; color: var(--muted); }
+    .note { color: var(--muted); font-size: 0.95rem; }
+
+    /* Lists of problems, medications, allergies, immunizations */
     ul.items { list-style: none; margin: 0; padding: 0; }
-    ul.items li { padding: 0.6rem 0; border-top: 1px solid #c8c8c8; }
+    ul.items li { padding: 0.7rem 0; border-top: 1px solid var(--line); }
     ul.items li:first-child { border-top: 0; padding-top: 0; }
     .item-name { font-weight: 600; }
-    .detail { display: block; font-size: 0.95rem; color: #444444; }
 
-    .links { list-style: none; margin: 0; padding: 0; }
-    .links li { margin: 0; }
-    .links a { display: inline-block; padding: 0.6rem 0; min-height: 1.5rem; }
+    /* Buttons. Pill shaped, at least 48px tall for easy tapping. */
+    .button, button {
+      font: inherit; font-weight: 600; display: inline-flex; align-items: center; justify-content: center;
+      min-height: 3rem; padding: 0.6rem 1.4rem; border-radius: 999px; cursor: pointer;
+      background: var(--teal); color: #ffffff; border: 2px solid var(--teal); text-decoration: none;
+    }
+    .button:hover, button:hover { background: var(--teal-dark); border-color: var(--teal-dark); }
+    button.secondary { background: #ffffff; color: var(--teal); }
+    button.secondary:hover { background: #eef6f5; color: var(--teal-dark); }
+    button:disabled { background: #d8d0c5; border-color: #d8d0c5; color: #5c534b; cursor: not-allowed; }
+    .share-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.25rem 0 0.75rem; }
 
-    /* Errors start with the word "Error:" in the text, so color is only extra. */
-    .error { color: #8a1f1f; border-left: 4px solid #8a1f1f; padding-left: 0.75rem; }
-    .note { color: #444444; font-size: 0.95rem; margin: 0.75rem 0 0; }
+    /* QR code on a white tile so it always scans */
+    .qr-box { text-align: center; margin: 0.5rem 0 1rem; }
+    #qr { display: inline-block; background: #ffffff; padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; }
+    .qr-caption { margin: 0.5rem 0 0; font-weight: 600; }
+    textarea { font: inherit; width: 100%; min-height: 6rem; margin: 0.25rem 0 0.75rem; padding: 0.6rem; border: 1px solid #c9b8a3; border-radius: 0.75rem; background: #ffffff; color: var(--ink); }
+    label { font-weight: 600; }
 
-    button, textarea { font: inherit; }
-    button { min-height: 2.75rem; padding: 0.5rem 1rem; cursor: pointer; }
-    button:disabled { cursor: not-allowed; }
-    button:focus-visible, textarea:focus-visible { outline: 3px solid #0b4f9c; outline-offset: 2px; }
-    textarea { width: 100%; box-sizing: border-box; min-height: 6rem; margin-top: 0.5rem; }
-    #qr { display: none; margin-top: 0.75rem; }
+    /* Errors start with the word "Error:" so colour is only extra. */
+    .error { background: #fdecea; color: #8a1f1f; border-left: 4px solid #8a1f1f; padding: 0.6rem 0.75rem; border-radius: 0.5rem; }
+
+    .signout { margin: 1.5rem 0.25rem; }
+    .links-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
 
     @media print {
-      #sign-out-wrap, #signed-out, #share-section button, #share-link { display: none; }
-      section { border-color: #000000; }
+      body { background: #ffffff; }
+      .card { box-shadow: none; border-color: #000000; break-inside: avoid; }
+      #signed-out, #sign-out-wrap, .share-actions, #share-link, #share-link-label { display: none !important; }
     }
   </style>
 </head>
 <body>
   <main>
-    <h1>My health record</h1>
+    <header class="page-header">
+      <h1>My health summary</h1>
+      <p class="lede">The key health information to share as you move from hospital to community care.</p>
+    </header>
 
     <!-- Signed-out view. Hidden once sign-in has finished. -->
-    <section id="signed-out" aria-labelledby="signed-out-title">
-      <h2 id="signed-out-title">Sign in</h2>
-      <p>Sign in as the patient to see your allergies, medications, problems, immunizations and recent results from the sandbox record.</p>
-      <ul class="links">
-        <li><a href="./launch.html">Sign in</a></li>
-        <li><a href="./health.html">Health check</a></li>
-      </ul>
+    <section id="signed-out" class="card welcome" aria-labelledby="signed-out-title">
+      <h2 id="signed-out-title">Welcome</h2>
+      <p>Sign in as the patient to see your problems, results, medications, allergies and immunizations in one place, and to share them with your care team.</p>
+      <div class="links-row">
+        <a class="button" href="./launch.html">Sign in</a>
+        <a href="./health.html">Health check</a>
+      </div>
     </section>
 
     <!-- Signed-in view. Shown as soon as the sign-in redirect is complete. -->
     <div id="record" hidden>
-      <section aria-labelledby="identity-title">
+      <section class="card patient" aria-labelledby="identity-title">
         <h2 id="identity-title">Patient</h2>
         <p id="identity-status" role="status">Loading patient details…</p>
-        <dl id="identity" class="rows" hidden>
-          <div class="row"><dt>Name</dt><dd id="id-name"></dd></div>
-          <div class="row"><dt>Gender</dt><dd id="id-gender"></dd></div>
-          <div class="row"><dt>Birth date</dt><dd id="id-birth"></dd></div>
-          <div class="row"><dt>Age</dt><dd id="id-age"></dd></div>
-        </dl>
+        <div id="identity" class="identity" hidden>
+          <div class="avatar" id="id-avatar" aria-hidden="true"></div>
+          <div>
+            <p class="patient-name" id="id-name"></p>
+            <dl class="facts">
+              <div><dt>Gender</dt><dd id="id-gender"></dd></div>
+              <div><dt>Birth date</dt><dd id="id-birth"></dd></div>
+              <div><dt>Age</dt><dd id="id-age"></dd></div>
+            </dl>
+          </div>
+        </div>
+        <p id="prepared" class="note"></p>
       </section>
 
-      <section aria-labelledby="results-title">
-        <h2 id="results-title">Recent results</h2>
-        <p id="results-status" role="status">Loading results…</p>
-        <dl id="results" class="rows" hidden></dl>
-        <p id="results-note" class="note" hidden>Shows the most recent result for each test.</p>
+      <section id="share-section" class="card share" aria-labelledby="share-title">
+        <h2 id="share-title">Share with your care team</h2>
+        <p>Create a QR code or link that a community care provider can open to see this summary.</p>
+        <div class="share-actions">
+          <button id="share" class="primary" type="button" disabled>Create QR code and link</button>
+          <button id="copy-link" class="secondary" type="button" hidden>Copy link</button>
+        </div>
+        <p id="share-status" class="note" role="status">Available once your record has loaded.</p>
+        <div id="qr-box" class="qr-box" hidden>
+          <div id="qr" role="img" aria-label="QR code for the SMART Health Link"></div>
+          <p class="qr-caption">Scan with a phone camera to open the summary.</p>
+        </div>
+        <label for="share-link" id="share-link-label" hidden>Link to this summary</label>
+        <textarea id="share-link" hidden readonly></textarea>
+        <p class="note">The summary is encrypted before it is uploaded to a public demo server. Anyone with the link or QR code can read it, so share it only with people involved in your care.</p>
       </section>
 
-      <section aria-labelledby="allergies-title">
-        <h2 id="allergies-title">Allergies</h2>
-        <p id="allergies-status" role="status">Loading…</p>
-        <ul id="allergies-list" class="items" hidden></ul>
-      </section>
-
-      <section aria-labelledby="medications-title">
-        <h2 id="medications-title">Current medications</h2>
-        <p id="medications-status" role="status">Loading…</p>
-        <ul id="medications-list" class="items" hidden></ul>
-      </section>
-
-      <section aria-labelledby="conditions-title">
+      <section class="card problems" aria-labelledby="conditions-title">
         <h2 id="conditions-title">Active problems</h2>
         <p id="conditions-status" role="status">Loading…</p>
         <ul id="conditions-list" class="items" hidden></ul>
       </section>
 
-      <section aria-labelledby="immunizations-title">
+      <section class="card results" aria-labelledby="results-title">
+        <h2 id="results-title">Recent results</h2>
+        <p id="results-status" role="status">Loading results…</p>
+        <div id="results-wrap" hidden>
+          <table class="results-table">
+            <caption class="sr-only">Most recent result for each test</caption>
+            <thead>
+              <tr><th scope="col">Test</th><th scope="col">Result</th><th scope="col">Unit</th></tr>
+            </thead>
+            <tbody id="results-body"></tbody>
+          </table>
+          <p id="results-note" class="note">Shows the most recent result for each test.</p>
+        </div>
+      </section>
+
+      <section class="card medications" aria-labelledby="medications-title">
+        <h2 id="medications-title">Current medications</h2>
+        <p id="medications-status" role="status">Loading…</p>
+        <ul id="medications-list" class="items" hidden></ul>
+      </section>
+
+      <section class="card allergies" aria-labelledby="allergies-title">
+        <h2 id="allergies-title">Allergies</h2>
+        <p id="allergies-status" role="status">Loading…</p>
+        <ul id="allergies-list" class="items" hidden></ul>
+      </section>
+
+      <section class="card immunizations" aria-labelledby="immunizations-title">
         <h2 id="immunizations-title">Immunizations</h2>
         <p id="immunizations-status" role="status">Loading…</p>
         <ul id="immunizations-list" class="items" hidden></ul>
       </section>
 
-      <section id="share-section" aria-labelledby="share-title">
-        <h2 id="share-title">SMART Health Link</h2>
-        <p class="note">Creates a SMART Health Link and hosts the encrypted summary (your patient details, recent results, allergies, medications, problems and immunizations) on the public SHL demo server so you can scan it right away.</p>
-        <p><button id="share" type="button" disabled>Create health link</button></p>
-        <p id="share-status" class="note" role="status">Available once your record has loaded.</p>
-        <label for="share-link" id="share-link-label" hidden>Health link</label>
-        <textarea id="share-link" hidden readonly></textarea>
-        <p id="qr" role="img" aria-label="QR code for the SMART Health Link"></p>
-      </section>
-
-      <p id="sign-out-wrap"><a href="./" id="sign-out">Sign out</a></p>
+      <p id="sign-out-wrap" class="signout"><a href="./" id="sign-out">Sign out</a></p>
     </div>
 
     <p id="error" class="error" role="alert" hidden></p>
@@ -180,6 +264,8 @@
     function loadRecord(client) {
       document.getElementById("signed-out").hidden = true;
       document.getElementById("record").hidden = false;
+      document.getElementById("prepared").textContent = "Prepared on " + todayText()
+        + ". Shows active problems, medications and allergies, and the latest result for each test.";
 
       var patient = null;
       var results = null;
@@ -231,14 +317,25 @@
 
     // Reads: the Patient resource already fetched by client.patient.read().
     // Fields used: name (a list, may be empty), gender, birthDate.
-    // The student should see: name, gender, birth date and age, each with a visible label.
+    // The student should see: a large name with an initial in a circle, then
+    // labelled gender, birth date and age.
     function renderIdentity(patient) {
-      document.getElementById("id-name").textContent = formatName(patient);
+      var name = formatName(patient);
+      document.getElementById("id-name").textContent = name;
+      document.getElementById("id-avatar").textContent = name === "Not recorded" ? "?" : name.charAt(0).toUpperCase();
       document.getElementById("id-gender").textContent = patient.gender ? capitalize(patient.gender) : "Not recorded";
       document.getElementById("id-birth").textContent = patient.birthDate ? (formatDate(patient.birthDate) || patient.birthDate) : "Not recorded";
       document.getElementById("id-age").textContent = formatAge(patient.birthDate);
       document.getElementById("identity-status").hidden = true;
       document.getElementById("identity").hidden = false;
+    }
+
+    // Requests nothing. Returns today's date as "20 December 2026", from the
+    // device clock, for the "Prepared on" line.
+    function todayText() {
+      var now = new Date();
+      var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+      return formatDate(now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()));
     }
 
     // Requests: four read-only Observation searches for the signed-in patient,
@@ -327,6 +424,7 @@
         status.className = "";
         status.textContent = spec.empty;
         list.hidden = true;
+        setCount(spec.key, 0);
         return;
       }
       items.forEach(function (item) {
@@ -348,6 +446,27 @@
       });
       status.hidden = true;
       list.hidden = false;
+      setCount(spec.key, items.length);
+    }
+
+    // Puts a small number badge (for example "3") after a section heading.
+    // Shows nothing when the count is zero.
+    function setCount(key, count) {
+      var title = document.getElementById(key + "-title");
+      var badge = title.querySelector(".count");
+      if (!count) { if (badge) badge.remove(); return; }
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "count";
+        title.appendChild(document.createTextNode(" "));
+        title.appendChild(badge);
+      }
+      // The number is what sighted users see; "items" is added for screen readers.
+      badge.textContent = String(count);
+      var hidden = document.createElement("span");
+      hidden.className = "sr-only";
+      hidden.textContent = count === 1 ? " item" : " items";
+      badge.appendChild(hidden);
     }
 
     // Reads: AllergyIntolerance.code, reaction[].manifestation, criticality,
@@ -526,66 +645,57 @@
     }
 
     // Requests nothing. Takes the data from loadResults() and fills the
-    // "Recent results" section. The student should see four rows: Height,
-    // Blood pressure, HDL, LDL, each with number plus unit and the result date,
-    // or "Not recorded". If the searches found nothing at all, a single empty
-    // message appears instead of the rows.
+    // "Recent results" table. The student should see columns Test, Result and
+    // Unit, with the result date under the test name. Blood pressure has two
+    // rows (systolic and diastolic). A missing value says "Not recorded". If the
+    // searches found nothing at all, one empty message replaces the table.
     function renderResults(data) {
-      document.getElementById("results-status").hidden = false;
+      var status = document.getElementById("results-status");
+      status.hidden = false;
       if (data.total === 0) {
-        document.getElementById("results-status").textContent =
-          "The sandbox patient has no matching observations (height, blood pressure, HDL or LDL).";
+        status.textContent = "The sandbox patient has no matching observations (height, blood pressure, HDL or LDL).";
         return;
       }
 
-      var list = document.getElementById("results");
-      list.textContent = "";
-      addResultRow(list, "Height", describeQuantity(data.height && data.height.quantity), data.height && data.height.date);
-      addResultRow(list, "Blood pressure", describeBloodPressure(data.bloodPressure), data.bloodPressure && data.bloodPressure.date);
-      addResultRow(list, "HDL", describeQuantity(data.hdl && data.hdl.quantity), data.hdl && data.hdl.date);
-      addResultRow(list, "LDL", describeQuantity(data.ldl && data.ldl.quantity), data.ldl && data.ldl.date);
+      var body = document.getElementById("results-body");
+      body.textContent = "";
+      addResultRow(body, "Height", data.height && data.height.quantity, data.height && data.height.date);
+      var bp = data.bloodPressure;
+      if (bp) {
+        addResultRow(body, "Blood pressure (systolic)", bp.systolic, bp.date);
+        addResultRow(body, "Blood pressure (diastolic)", bp.diastolic, bp.date);
+      } else {
+        addResultRow(body, "Blood pressure", null, "");
+      }
+      addResultRow(body, "HDL", data.hdl && data.hdl.quantity, data.hdl && data.hdl.date);
+      addResultRow(body, "LDL", data.ldl && data.ldl.quantity, data.ldl && data.ldl.date);
 
-      document.getElementById("results-status").hidden = true;
-      list.hidden = false;
-      document.getElementById("results-note").hidden = false;
+      status.hidden = true;
+      document.getElementById("results-wrap").hidden = false;
     }
 
-    // Reads: a { value, unit } quantity. Returns "172 cm" style text,
-    // or "" when there is no value (the row then says "Not recorded").
-    function describeQuantity(quantity) {
-      if (!quantity) return "";
-      return (formatNumber(quantity.value) + " " + displayUnit(quantity.unit)).trim();
-    }
+    // Adds one table row: test name (with the date under it), the number, and
+    // the unit. quantity is { value, unit } or null, which shows "Not recorded".
+    function addResultRow(body, label, quantity, dateText) {
+      var row = document.createElement("tr");
 
-    // Reads: systolic and diastolic quantities. Returns "120/80 mmHg" style text.
-    // Returns "" unless both numbers exist, so a half-empty pressure is never shown.
-    function describeBloodPressure(bp) {
-      if (!bp || !bp.systolic || !bp.diastolic) return "";
-      var unit = displayUnit(bp.systolic.unit || bp.diastolic.unit);
-      return (formatNumber(bp.systolic.value) + "/" + formatNumber(bp.diastolic.value) + " " + unit).trim();
-    }
+      var test = document.createElement("th");
+      test.setAttribute("scope", "row");
+      test.appendChild(document.createTextNode(label));
+      var dateEl = quantity ? dateLine("Recorded", dateText) : null;
+      if (dateEl) test.appendChild(dateEl);
 
-    // Adds one labelled row to the results list: label, value text (or
-    // "Not recorded"), and the result date when there is one.
-    function addResultRow(list, label, valueText, dateText) {
-      var row = document.createElement("div");
-      row.className = "row";
+      var result = document.createElement("td");
+      result.className = quantity ? "result-value" : "result-value missing";
+      result.textContent = quantity ? formatNumber(quantity.value) : "Not recorded";
 
-      var term = document.createElement("dt");
-      term.textContent = label;
+      var unit = document.createElement("td");
+      unit.textContent = (quantity && displayUnit(quantity.unit)) || "\u2014";
 
-      var detail = document.createElement("dd");
-      var value = document.createElement("span");
-      value.className = valueText ? "value" : "value missing";
-      value.textContent = valueText || "Not recorded";
-      detail.appendChild(value);
-
-      var dateEl = valueText ? dateLine("Recorded", dateText) : null;
-      if (dateEl) detail.appendChild(dateEl);
-
-      row.appendChild(term);
-      row.appendChild(detail);
-      list.appendChild(row);
+      row.appendChild(test);
+      row.appendChild(result);
+      row.appendChild(unit);
+      body.appendChild(row);
     }
 
     // Reads: the Patient name list defensively. Prefers the official name, then the
@@ -648,6 +758,26 @@
       });
     });
 
+    document.getElementById("copy-link").addEventListener("click", copyLink);
+
+    // Requests nothing. Copies the link text to the clipboard. The student should
+    // see "Link copied." or, if the browser blocks copying, the link selected
+    // and a message to copy it by hand.
+    function copyLink() {
+      var box = document.getElementById("share-link");
+      var status = document.getElementById("share-status");
+      function selectByHand() {
+        box.focus();
+        box.select();
+        status.textContent = "Select the link and copy it.";
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(box.value).then(function () { status.textContent = "Link copied."; }, selectByHand);
+      } else {
+        selectByHand();
+      }
+    }
+
     // SMART Health Link: encrypts the summary in the browser, hosts the encrypted
     // file on the public SHL demo API, then puts that manifest URL in the link.
     // Requests: POST to api.vaxx.link (create link, upload file). No FHIR writes.
@@ -698,14 +828,17 @@
       document.getElementById("share-link-label").hidden = false;
       box.value = viewer;
       drawQr(viewer);
-      status.textContent = "Scan this code, or copy the link.";
+      document.getElementById("copy-link").hidden = false;
+      status.textContent = "Ready. Scan the code, or copy the link.";
       button.disabled = false;
+      document.getElementById("qr-box").scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
-    // Draws the QR code for the link into the page. Shows a square image to scan.
+    // Draws the QR code for the link on a white tile. Shows a square image to
+    // scan, with a caption under it.
     function drawQr(text) {
       var holder = document.getElementById("qr");
-      holder.style.display = "block";
+      document.getElementById("qr-box").hidden = false;
       holder.textContent = "";
       new QRCode(holder, { text: text, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.L });
     }
