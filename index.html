@@ -61,6 +61,7 @@
     .medications { --accent: #6b79c7; }
     .allergies { --accent: #e0a030; }
     .immunizations { --accent: #6aa86a; }
+    .procedures { --accent: #9a7bb5; }
     .welcome { --accent: #1f6f6b; }
 
     .count {
@@ -122,12 +123,48 @@
     .error { background: #fdecea; color: #8a1f1f; border-left: 4px solid #8a1f1f; padding: 0.6rem 0.75rem; border-radius: 0.5rem; }
 
     .signout { margin: 1.5rem 0.25rem; }
+
+    /* Section header with the "include in shared summary" switch */
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; margin-bottom: 0.6rem; }
+    .card-head h2 { margin: 0; }
+    .toggle { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+    .switch {
+      -webkit-appearance: none; appearance: none; flex: none; position: relative; margin: 0;
+      width: 3rem; height: 1.75rem; border-radius: 999px; background: #8b8076; cursor: pointer;
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 0.2rem; left: 0.2rem; width: 1.35rem; height: 1.35rem;
+      border-radius: 50%; background: #ffffff; transition: transform 0.15s;
+    }
+    .switch:checked { background: var(--teal); }
+    .switch:checked::after { transform: translateX(1.25rem); }
+    .switch:disabled { opacity: 0.75; cursor: not-allowed; }
+    .switch:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+
+    /* Category pills on problems, and the filter buttons above the list */
+    .pill {
+      display: inline-block; margin-left: 0.5rem; padding: 0 0.65rem; border-radius: 999px;
+      font-size: 0.8rem; font-weight: 700; line-height: 1.7; vertical-align: middle;
+      text-transform: capitalize; background: #ece5db; border: 1px solid #cdbfae; color: var(--ink);
+    }
+    .pill-disorder { background: #fbe0d8; border-color: #e9b3a3; }
+    .pill-finding { background: #d8efec; border-color: #9fd0ca; }
+    .pill-situation { background: #fdecc8; border-color: #e6c97f; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.5rem; }
+    .chip {
+      min-height: 2.75rem; padding: 0.25rem 1rem; font-size: 0.95rem; text-transform: capitalize;
+      background: #ffffff; color: var(--ink); border: 2px solid #b9a894;
+    }
+    .chip:hover { background: #f6efe6; color: var(--ink); border-color: #8b7355; }
+    .chip[aria-pressed="true"] { background: #dff0ee; color: var(--teal-dark); border-color: var(--teal); }
+    .chip[aria-pressed="true"]:hover { background: #cfe8e5; color: var(--teal-dark); border-color: var(--teal); }
+    .chip[aria-pressed="true"]::before { content: "\2713\00a0"; }
     .links-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
 
     @media print {
       body { background: #ffffff; }
       .card { box-shadow: none; border-color: #000000; break-inside: avoid; }
-      #signed-out, #sign-out-wrap, .share-actions, #share-link, #share-link-label { display: none !important; }
+      #signed-out, #sign-out-wrap, .share-actions, .toggle, #share-link, #share-link-label { display: none !important; }
     }
   </style>
 </head>
@@ -141,7 +178,7 @@
     <!-- Signed-out view. Hidden once sign-in has finished. -->
     <section id="signed-out" class="card welcome" aria-labelledby="signed-out-title">
       <h2 id="signed-out-title">Welcome</h2>
-      <p>Sign in as the patient to see your problems, results, medications, allergies and immunizations in one place, and to share them with your care team.</p>
+      <p>Sign in as the patient to see your medications, allergies, problems, immunizations, results and procedures in one place, and to share them with your care team.</p>
       <div class="links-row">
         <a class="button" href="./launch.html">Sign in</a>
         <a href="./health.html">Health check</a>
@@ -151,7 +188,10 @@
     <!-- Signed-in view. Shown as soon as the sign-in redirect is complete. -->
     <div id="record" hidden>
       <section class="card patient" aria-labelledby="identity-title">
-        <h2 id="identity-title">Patient</h2>
+        <div class="card-head">
+          <h2 id="identity-title">Patient</h2>
+          <label class="toggle"><input type="checkbox" class="switch" role="switch" checked disabled><span class="toggle-text">Always included in shared summary</span></label>
+        </div>
         <p id="identity-status" role="status">Loading patient details…</p>
         <div id="identity" class="identity" hidden>
           <div class="avatar" id="id-avatar" aria-hidden="true"></div>
@@ -164,12 +204,78 @@
             </dl>
           </div>
         </div>
-        <p id="prepared" class="note"></p>
+      </section>
+
+      <section class="card medications" aria-labelledby="medications-title">
+        <div class="card-head">
+          <h2 id="medications-title">Current medications</h2>
+          <label class="toggle"><input type="checkbox" class="switch" role="switch" data-section="medications" checked><span class="toggle-text">Included in shared summary</span></label>
+        </div>
+        <p id="medications-status" role="status">Loading…</p>
+        <ul id="medications-list" class="items" hidden></ul>
+      </section>
+
+      <section class="card allergies" aria-labelledby="allergies-title">
+        <div class="card-head">
+          <h2 id="allergies-title">Allergies</h2>
+          <label class="toggle"><input type="checkbox" class="switch" role="switch" data-section="allergies" checked><span class="toggle-text">Included in shared summary</span></label>
+        </div>
+        <p id="allergies-status" role="status">Loading…</p>
+        <ul id="allergies-list" class="items" hidden></ul>
+      </section>
+
+      <section class="card problems" aria-labelledby="conditions-title">
+        <div class="card-head">
+          <h2 id="conditions-title">Active problems</h2>
+          <label class="toggle"><input type="checkbox" class="switch" role="switch" data-section="conditions" checked><span class="toggle-text">Included in shared summary</span></label>
+        </div>
+        <div id="conditions-filter" hidden>
+          <div id="conditions-chips" class="chips" role="group" aria-label="Filter problems by category"></div>
+          <p id="conditions-filter-note" class="note" role="status"></p>
+        </div>
+        <p id="conditions-status" role="status">Loading…</p>
+        <ul id="conditions-list" class="items" hidden></ul>
+      </section>
+
+      <section class="card immunizations" aria-labelledby="immunizations-title">
+        <div class="card-head">
+          <h2 id="immunizations-title">Immunizations</h2>
+          <label class="toggle"><input type="checkbox" class="switch" role="switch" data-section="immunizations"><span class="toggle-text">Not included in shared summary</span></label>
+        </div>
+        <p id="immunizations-status" role="status">Loading…</p>
+        <ul id="immunizations-list" class="items" hidden></ul>
+      </section>
+
+      <section class="card results" aria-labelledby="results-title">
+        <div class="card-head">
+          <h2 id="results-title">Recent results</h2>
+          <label class="toggle"><input type="checkbox" class="switch" role="switch" data-section="results"><span class="toggle-text">Not included in shared summary</span></label>
+        </div>
+        <p id="results-status" role="status">Loading results…</p>
+        <div id="results-wrap" hidden>
+          <table class="results-table">
+            <caption class="sr-only">Most recent result for each test</caption>
+            <thead>
+              <tr><th scope="col">Test</th><th scope="col">Result</th><th scope="col">Unit</th></tr>
+            </thead>
+            <tbody id="results-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card procedures" aria-labelledby="procedures-title">
+        <div class="card-head">
+          <h2 id="procedures-title">Procedures</h2>
+          <label class="toggle"><input type="checkbox" class="switch" role="switch" data-section="procedures"><span class="toggle-text">Not included in shared summary</span></label>
+        </div>
+        <p id="procedures-status" role="status">Loading…</p>
+        <ul id="procedures-list" class="items" hidden></ul>
       </section>
 
       <section id="share-section" class="card share" aria-labelledby="share-title">
         <h2 id="share-title">Share with your care team</h2>
-        <p>Create a QR code or link that a community care provider can open to see this summary.</p>
+        <p>Create a QR code or link that a community care provider can open to see this summary. Use the switches above to choose what is included.</p>
+        <p id="share-includes" class="note"></p>
         <div class="share-actions">
           <button id="share" class="primary" type="button" disabled>Create QR code and link</button>
           <button id="copy-link" class="secondary" type="button" hidden>Copy link</button>
@@ -181,46 +287,6 @@
         </div>
         <label for="share-link" id="share-link-label" hidden>Link to this summary</label>
         <textarea id="share-link" hidden readonly></textarea>
-        <p class="note">The summary is encrypted before it is uploaded to a public demo server. Anyone with the link or QR code can read it, so share it only with people involved in your care.</p>
-      </section>
-
-      <section class="card problems" aria-labelledby="conditions-title">
-        <h2 id="conditions-title">Active problems</h2>
-        <p id="conditions-status" role="status">Loading…</p>
-        <ul id="conditions-list" class="items" hidden></ul>
-      </section>
-
-      <section class="card results" aria-labelledby="results-title">
-        <h2 id="results-title">Recent results</h2>
-        <p id="results-status" role="status">Loading results…</p>
-        <div id="results-wrap" hidden>
-          <table class="results-table">
-            <caption class="sr-only">Most recent result for each test</caption>
-            <thead>
-              <tr><th scope="col">Test</th><th scope="col">Result</th><th scope="col">Unit</th></tr>
-            </thead>
-            <tbody id="results-body"></tbody>
-          </table>
-          <p id="results-note" class="note">Shows the most recent result for each test.</p>
-        </div>
-      </section>
-
-      <section class="card medications" aria-labelledby="medications-title">
-        <h2 id="medications-title">Current medications</h2>
-        <p id="medications-status" role="status">Loading…</p>
-        <ul id="medications-list" class="items" hidden></ul>
-      </section>
-
-      <section class="card allergies" aria-labelledby="allergies-title">
-        <h2 id="allergies-title">Allergies</h2>
-        <p id="allergies-status" role="status">Loading…</p>
-        <ul id="allergies-list" class="items" hidden></ul>
-      </section>
-
-      <section class="card immunizations" aria-labelledby="immunizations-title">
-        <h2 id="immunizations-title">Immunizations</h2>
-        <p id="immunizations-status" role="status">Loading…</p>
-        <ul id="immunizations-list" class="items" hidden></ul>
       </section>
 
       <p id="sign-out-wrap" class="signout"><a href="./" id="sign-out">Sign out</a></p>
@@ -258,60 +324,43 @@
       location.href = "./";
     });
 
-    // Switches from the signed-out view to the record view, then starts the two
-    // reads (Patient and Observation) side by side. Each read handles its own
-    // failure, so a failed results search never hides the patient identity.
+    // Switches from the signed-out view to the record view, then starts the reads
+    // (Patient, Observation, and one search per clinical section) side by side.
+    // Each read handles its own failure, so one failed search never hides the
+    // patient identity or the other sections. Loaded data is kept in shareData
+    // so the QR code can be built from exactly what is on screen.
     function loadRecord(client) {
       document.getElementById("signed-out").hidden = true;
       document.getElementById("record").hidden = false;
-      document.getElementById("prepared").textContent = "Prepared on " + todayText()
-        + ". Shows active problems, medications and allergies, and the latest result for each test.";
-
-      var patient = null;
-      var results = null;
-      var sectionData = {};
+      updateIncludesLine();
 
       var patientDone = client.patient.read()
-        .then(function (resource) { patient = resource; renderIdentity(resource); })
+        .then(function (resource) { shareData.patient = resource; renderIdentity(resource); })
         .catch(function (error) {
           showStatusError("identity-status", "We could not load the patient details.", error);
         });
 
       var resultsDone = loadResults(client)
-        .then(function (data) { results = data; renderResults(data); })
+        .then(function (data) { shareData.results = data; renderResults(data); })
         .catch(function (error) {
           showStatusError("results-status", "We could not load your recent results. Sign out and sign in again, then try once more.", error);
         });
 
-      // One read per clinical section (allergies, medications, problems, immunizations).
-      // Each shows its own error, so one failure does not blank the others.
+      // One read per clinical section (medications, allergies, problems, immunizations, procedures).
       var sectionsDone = SECTIONS.map(function (spec) {
         return loadSection(client, spec)
-          .then(function (items) { sectionData[spec.key] = items; renderSection(spec, items); })
+          .then(function (items) {
+            shareData[spec.key] = items;
+            if (spec.key === "conditions") renderProblems(); else renderSection(spec, items);
+          })
           .catch(function (error) {
             showStatusError(spec.key + "-status", "We could not load your " + spec.noun + ". Sign out and sign in again, then try once more.", error);
           });
       });
 
-      // The share button only turns on when every read worked, so a link
-      // never carries a half-loaded record.
       return Promise.all([patientDone, resultsDone].concat(sectionsDone)).then(function () {
-        var status = document.getElementById("share-status");
-        var complete = patient && results && SECTIONS.every(function (spec) { return sectionData[spec.key]; });
-        if (complete) {
-          shareData = {
-            patient: patient,
-            observations: results.resources,
-            conditions: sectionData.conditions,
-            allergies: sectionData.allergies,
-            medications: sectionData.medications,
-            immunizations: sectionData.immunizations
-          };
-          document.getElementById("share").disabled = false;
-          status.textContent = "";
-        } else {
-          status.textContent = "Health link is not available because the record did not fully load.";
-        }
+        loadingFinished = true;
+        updateShareState();
       });
     }
 
@@ -328,14 +377,6 @@
       document.getElementById("id-age").textContent = formatAge(patient.birthDate);
       document.getElementById("identity-status").hidden = true;
       document.getElementById("identity").hidden = false;
-    }
-
-    // Requests nothing. Returns today's date as "20 December 2026", from the
-    // device clock, for the "Prepared on" line.
-    function todayText() {
-      var now = new Date();
-      var pad = function (n) { return (n < 10 ? "0" : "") + n; };
-      return formatDate(now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()));
     }
 
     // Requests: four read-only Observation searches for the signed-in patient,
@@ -372,26 +413,263 @@
       });
     }
 
-    // The four clinical sections. Each is one read-only search for the signed-in
-    // patient. "query" keeps the list to what matters at a care transition:
-    // active allergies, active medications, active problems, and immunizations.
+    // The clinical sections. Each is one read-only search for the signed-in patient.
+    // "query" asks the server for active or completed items where that applies.
+    // "refine" then trims what comes back to what a receiving clinician needs
+    // (see the refine functions below). The empty message shows when nothing is left.
     var SECTIONS = [
-      { key: "allergies", type: "AllergyIntolerance", noun: "allergies", query: "&clinical-status=active",
-        empty: "No active allergies recorded in the sandbox record.", describe: describeAllergy },
       { key: "medications", type: "MedicationRequest", noun: "medications", query: "&status=active",
-        empty: "No current medications recorded in the sandbox record.", describe: describeMedication },
+        empty: "No current medications recorded", describe: describeMedication, refine: refineMedications },
+      { key: "allergies", type: "AllergyIntolerance", noun: "allergies", query: "&clinical-status=active",
+        empty: "No active allergies recorded", describe: describeAllergy, refine: refineAllergies },
       { key: "conditions", type: "Condition", noun: "problems", query: "&clinical-status=active",
-        empty: "No active problems recorded in the sandbox record.", describe: describeCondition },
+        empty: "No active problems recorded", describe: describeCondition, refine: refineProblems },
       { key: "immunizations", type: "Immunization", noun: "immunizations", query: "&_sort=-date",
-        empty: "No immunizations recorded in the sandbox record.", describe: describeImmunization }
+        empty: "No immunizations recorded", describe: describeImmunization, refine: refineImmunizations },
+      { key: "procedures", type: "Procedure", noun: "procedures", query: "&status=completed&_sort=-date",
+        empty: "No procedures recorded", describe: describeProcedure, refine: refineProcedures }
     ];
 
     // Requests: GET <type>?patient=<client.patient.id>&<filter>&_count=50 for one section.
-    // Reads: the resource list in the returned Bundle. Returns an array (maybe empty).
+    // Reads: the resource list in the returned Bundle, then applies the section's
+    // refine function. Returns an array (maybe empty) of what should be shown.
     function loadSection(client, spec) {
       var patientId = client.patient && client.patient.id;
       if (!patientId) return Promise.reject(new Error("No patient was selected at sign-in."));
-      return searchResources(client, spec.type + "?patient=" + encodeURIComponent(patientId) + spec.query + "&_count=50", spec.type);
+      return searchResources(client, spec.type + "?patient=" + encodeURIComponent(patientId) + spec.query + "&_count=50", spec.type)
+        .then(spec.refine);
+    }
+
+    // ---- What each section shows (display logic) ----
+    // SNOMED names often end in a category tag, for example "Hypertension (disorder)".
+    var KNOWN_TAGS = ["disorder", "finding", "situation", "procedure", "morphologic abnormality",
+      "event", "observable entity", "regime/therapy", "body structure", "substance", "product",
+      "person", "qualifier value", "social concept", "physical object", "environment", "organism"];
+    // How many times each vaccine or procedure is recorded, filled in by the refine functions.
+    var doseCounts = new Map();
+    var procedureCounts = new Map();
+
+    // Reads: a name such as "Hypertension (disorder)". Returns the category tag
+    // ("disorder") if the name ends in a known one, otherwise "".
+    function semanticTag(text) {
+      var match = /\(([^()]+)\)\s*$/.exec(text || "");
+      var tag = match ? match[1].toLowerCase() : "";
+      return KNOWN_TAGS.indexOf(tag) === -1 ? "" : tag;
+    }
+
+    // Removes a known category tag from the end of a name, for patient-friendly text.
+    function stripTag(text) {
+      return semanticTag(text) ? (text || "").replace(/\s*\([^()]+\)\s*$/, "") : (text || "");
+    }
+
+    // Returns the time of a date text as a number, or the fallback if it has none.
+    function timeOf(text, fallback) {
+      var time = Date.parse(text || "");
+      return isNaN(time) ? fallback : time;
+    }
+
+    // Builds a sort order, newest date first. Items with no date go last.
+    // nameOf breaks ties alphabetically.
+    function newestFirst(dateOf, nameOf) {
+      return function (a, b) {
+        var ta = timeOf(dateOf(a), -Infinity);
+        var tb = timeOf(dateOf(b), -Infinity);
+        if (ta !== tb) return tb > ta ? 1 : -1;
+        return nameOf ? nameOf(a).localeCompare(nameOf(b)) : 0;
+      };
+    }
+
+    // The start date of a problem: onsetDateTime, else recordedDate.
+    function problemDate(item) { return item.onsetDateTime || item.recordedDate || ""; }
+
+    // Problems: every category is kept (the page filters by category). If the same
+    // problem appears twice, show it once, using the earliest start date. Most recent
+    // start date first, problems with no date last.
+    function refineProblems(items) {
+      var kept = [];
+      var indexByName = {};
+      items.forEach(function (item) {
+        var key = stripTag(codeText(item.code)).toLowerCase();
+        if (key && indexByName[key] !== undefined) {
+          var i = indexByName[key];
+          if (timeOf(problemDate(item), Infinity) < timeOf(problemDate(kept[i]), Infinity)) kept[i] = item;
+          return;
+        }
+        if (key) indexByName[key] = kept.length;
+        kept.push(item);
+      });
+      return kept.sort(newestFirst(problemDate, function (r) { return stripTag(codeText(r.code)); }));
+    }
+
+    // Allergies: show each allergen once. Highest criticality first, then A to Z.
+    function refineAllergies(items) {
+      var rank = { high: 0, low: 1 };
+      var rankOf = function (item) { return rank[item.criticality] === undefined ? 2 : rank[item.criticality]; };
+      var kept = [];
+      var indexByName = {};
+      items.forEach(function (item) {
+        var key = codeText(item.code).toLowerCase();
+        if (key && indexByName[key] !== undefined) {
+          if (rankOf(item) < rankOf(kept[indexByName[key]])) kept[indexByName[key]] = item;
+          return;
+        }
+        if (key) indexByName[key] = kept.length;
+        kept.push(item);
+      });
+      return kept.sort(function (a, b) {
+        return rankOf(a) - rankOf(b) || codeText(a.code).localeCompare(codeText(b.code));
+      });
+    }
+
+    // Medications: show the same drug with the same directions once, using the most
+    // recent prescription. A different dose of the same drug stays as its own line,
+    // so no dose is hidden. Most recent start date (authoredOn) first.
+    function refineMedications(items) {
+      var kept = [];
+      var indexByKey = {};
+      items.forEach(function (item) {
+        var info = describeMedication(item);
+        var key = (info.text + "|" + (info.details[0] || "")).toLowerCase();
+        if (indexByKey[key] !== undefined) {
+          var i = indexByKey[key];
+          if (timeOf(item.authoredOn, -Infinity) > timeOf(kept[i].authoredOn, -Infinity)) kept[i] = item;
+          return;
+        }
+        indexByKey[key] = kept.length;
+        kept.push(item);
+      });
+      return kept.sort(newestFirst(function (r) { return r.authoredOn; }, function (r) { return describeMedication(r).text; }));
+    }
+
+    // Immunizations: ignore doses marked "not-done". Show one line per vaccine, the
+    // most recent dose, with how many doses are recorded. Newest first.
+    function refineImmunizations(items) {
+      var groups = {};
+      var order = [];
+      items.forEach(function (item) {
+        if (item.status === "not-done") return;
+        var key = codeText(item.vaccineCode).toLowerCase() || ("#" + order.length);
+        if (!groups[key]) { groups[key] = []; order.push(key); }
+        groups[key].push(item);
+      });
+      var kept = order.map(function (key) {
+        var list = groups[key];
+        var latest = list.reduce(function (best, item) {
+          return timeOf(item.occurrenceDateTime, -Infinity) > timeOf(best.occurrenceDateTime, -Infinity) ? item : best;
+        }, list[0]);
+        doseCounts.set(latest, list.length);
+        return latest;
+      });
+      return kept.sort(newestFirst(function (r) { return r.occurrenceDateTime; }));
+    }
+
+    // The date a procedure was done: performedDateTime, else the start of performedPeriod.
+    function procedureDate(item) {
+      return item.performedDateTime || (item.performedPeriod && item.performedPeriod.start) || "";
+    }
+
+    // Procedures: completed only. One line per procedure name, the most recent time it
+    // was done, with how many times it is recorded. Newest first.
+    function refineProcedures(items) {
+      var groups = {};
+      var order = [];
+      items.forEach(function (item) {
+        if (item.status && item.status !== "completed") return;
+        var key = stripTag(codeText(item.code)).toLowerCase() || ("#" + order.length);
+        if (!groups[key]) { groups[key] = []; order.push(key); }
+        groups[key].push(item);
+      });
+      var kept = order.map(function (key) {
+        var list = groups[key];
+        var latest = list.reduce(function (best, item) {
+          return timeOf(procedureDate(item), -Infinity) > timeOf(procedureDate(best), -Infinity) ? item : best;
+        }, list[0]);
+        procedureCounts.set(latest, list.length);
+        return latest;
+      });
+      return kept.sort(newestFirst(procedureDate, function (r) { return stripTag(codeText(r.code)); }));
+    }
+
+    // ---- Problem categories: pills and the filter ----
+    // Categories selected in the filter. Empty means every category is shown.
+    var problemFilter = [];
+    // True when at least one problem has a category tag (so pills and filter appear).
+    var problemsHaveTags = false;
+
+    // Reads: the category tag of a problem ("disorder", "finding", ...), or "other".
+    function problemTag(item) { return semanticTag(codeText(item.code)) || "other"; }
+
+    // Returns the problems that match the filter (all of them when no filter is set).
+    function visibleProblems() {
+      var all = shareData.conditions || [];
+      if (!problemFilter.length) return all;
+      return all.filter(function (item) { return problemFilter.indexOf(problemTag(item)) !== -1; });
+    }
+
+    // Draws the Active problems section for the first time: works out which
+    // categories exist, builds the filter buttons once, then shows the list.
+    function renderProblems() {
+      var all = shareData.conditions || [];
+      var present = [];
+      all.forEach(function (item) { if (present.indexOf(problemTag(item)) === -1) present.push(problemTag(item)); });
+      problemsHaveTags = present.some(function (tag) { return tag !== "other"; });
+      var preferred = ["disorder", "finding", "situation"];
+      present.sort(function (a, b) {
+        var ia = preferred.indexOf(a), ib = preferred.indexOf(b);
+        if (a === "other") return 1;
+        if (b === "other") return -1;
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
+      });
+
+      var group = document.getElementById("conditions-chips");
+      group.textContent = "";
+      if (problemsHaveTags) {
+        group.appendChild(makeChip("all", "All", function () { problemFilter = []; onProblemFilterChange(); }));
+        present.forEach(function (tag) {
+          group.appendChild(makeChip(tag, tag, function () {
+            var i = problemFilter.indexOf(tag);
+            if (i === -1) problemFilter.push(tag); else problemFilter.splice(i, 1);
+            onProblemFilterChange();
+          }));
+        });
+      }
+      document.getElementById("conditions-filter").hidden = !problemsHaveTags;
+      refreshProblemView();
+    }
+
+    // Makes one filter button. It is a real button with aria-pressed, so screen
+    // readers announce "pressed", and a tick shows on the pressed ones.
+    function makeChip(tag, label, onClick) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.setAttribute("data-tag", tag);
+      chip.setAttribute("aria-pressed", "false");
+      chip.textContent = label;
+      chip.addEventListener("click", onClick);
+      return chip;
+    }
+
+    // Updates which filter buttons are pressed, the "Showing x of y" line, and the
+    // list itself. Keeps the same buttons so keyboard focus is not lost.
+    function refreshProblemView() {
+      var all = shareData.conditions || [];
+      var shown = visibleProblems();
+      Array.prototype.forEach.call(document.querySelectorAll("#conditions-chips .chip"), function (chip) {
+        var tag = chip.getAttribute("data-tag");
+        var pressed = tag === "all" ? problemFilter.length === 0 : problemFilter.indexOf(tag) !== -1;
+        chip.setAttribute("aria-pressed", pressed ? "true" : "false");
+      });
+      document.getElementById("conditions-filter-note").textContent =
+        "Showing " + shown.length + " of " + all.length + (all.length === 1 ? " problem." : " problems.");
+      renderSection(SECTIONS.filter(function (spec) { return spec.key === "conditions"; })[0], shown);
+    }
+
+    // Runs when the filter changes. What is shown is also what is shared, so a
+    // QR code made earlier is removed and the "Included" line is updated.
+    function onProblemFilterChange() {
+      refreshProblemView();
+      onSelectionChanged();
     }
 
     // Requests: the given search URL. Reads: Bundle.entry[].resource, keeping only
@@ -434,6 +712,12 @@
         name.className = "item-name";
         name.textContent = info.text;
         li.appendChild(name);
+        if (info.pill) {
+          var pill = document.createElement("span");
+          pill.className = "pill pill-" + info.pill.replace(/[^a-z]/g, "");
+          pill.textContent = info.pill;
+          li.appendChild(pill);
+        }
         (info.details || []).forEach(function (line) {
           var span = document.createElement("span");
           span.className = "detail";
@@ -505,24 +789,54 @@
       };
     }
 
-    // Reads: Condition.code, onsetDateTime or recordedDate. Shows the problem name and date.
+    // Reads: Condition.code (with any category tag such as "(disorder)" removed, and
+    // shown as a pill instead), onsetDateTime or recordedDate.
+    // Shows the problem name, its category pill and its start date.
     function describeCondition(resource) {
       return {
-        text: codeText(resource.code) || "Problem (name not recorded)",
+        text: stripTag(codeText(resource.code)) || "Problem (name not recorded)",
+        pill: problemsHaveTags ? problemTag(resource) : "",
         details: [],
         dateLabel: resource.onsetDateTime ? "Since" : "Recorded",
-        date: resource.onsetDateTime || resource.recordedDate || ""
+        date: problemDate(resource)
       };
     }
 
-    // Reads: Immunization.vaccineCode and occurrenceDateTime. Shows vaccine and date given.
+    // Reads: Immunization.vaccineCode and occurrenceDateTime. Shows the vaccine, the
+    // date given (or most recent dose) and, if several, how many doses are recorded.
     function describeImmunization(resource) {
+      var doses = doseCounts.get(resource) || 1;
+      var details = [];
+      if (resource.occurrenceString) details.push(resource.occurrenceString);
+      if (doses > 1) details.push(doses + " doses recorded");
       return {
         text: codeText(resource.vaccineCode) || "Vaccine (name not recorded)",
-        details: resource.occurrenceString ? [resource.occurrenceString] : [],
-        dateLabel: "Given",
+        details: details,
+        dateLabel: doses > 1 ? "Most recent dose" : "Given",
         date: resource.occurrenceDateTime || ""
       };
+    }
+
+    // Reads: Procedure.code (category tag removed), performedDateTime or performedPeriod.start,
+    // reasonCode. Shows the procedure, the reason if recorded, how many times it is
+    // recorded, and the date it was last done.
+    function describeProcedure(resource) {
+      var times = procedureCounts.get(resource) || 1;
+      var details = [];
+      var reason = Array.isArray(resource.reasonCode) ? codeText(stripTagFromConcept(resource.reasonCode[0])) : "";
+      if (reason) details.push("Reason: " + reason);
+      if (times > 1) details.push("Recorded " + times + " times");
+      return {
+        text: stripTag(codeText(resource.code)) || "Procedure (name not recorded)",
+        details: details,
+        dateLabel: times > 1 ? "Most recent" : "Performed",
+        date: procedureDate(resource)
+      };
+    }
+
+    // Returns a copy of a CodeableConcept whose text has no category tag.
+    function stripTagFromConcept(codeable) {
+      return { text: stripTag(codeText(codeable)) };
     }
 
     // Reads: a CodeableConcept. Returns its text, else the first coding's display or code.
@@ -710,8 +1024,8 @@
       return (given + " " + (name.family || "")).trim() || "Not recorded";
     }
 
-    // Reads: Patient.birthDate (YYYY, YYYY-MM or YYYY-MM-DD). Returns age in years,
-    // or "Not recorded".
+    // Reads: Patient.birthDate (YYYY, YYYY-MM or YYYY-MM-DD). Returns the age in
+    // whole years as a number only (the "Age" label is on the page), or "Not recorded".
     function formatAge(birthDate) {
       if (!birthDate) return "Not recorded";
       var parts = birthDate.split("-");
@@ -722,7 +1036,7 @@
       var today = new Date();
       var age = today.getFullYear() - year;
       if (today.getMonth() < month || (today.getMonth() === month && today.getDate() < day)) age -= 1;
-      return age < 0 ? "Not recorded" : age + (age === 1 ? " year" : " years");
+      return age < 0 ? "Not recorded" : String(age);
     }
 
     // Reads: a FHIR date or dateTime text. Returns "12 May 2019" style text.
@@ -748,14 +1062,106 @@
       return unit === "mm[Hg]" ? "mmHg" : (unit || "");
     }
 
-    // Holds { patient, observations } once both reads worked. The share button uses it.
-    var shareData = null;
+    // What has been loaded so far (null means not loaded or failed). The QR code is
+    // built from this, limited to the sections the patient switched on.
+    var shareData = { patient: null, medications: null, allergies: null, conditions: null, immunizations: null, results: null, procedures: null };
+    var loadingFinished = false;
+    var creating = false;
+    // Sections in the order they appear on the page, with their names.
+    var SECTION_ORDER = ["medications", "allergies", "conditions", "immunizations", "results", "procedures"];
+    var SECTION_NAMES = { medications: "Current medications", allergies: "Allergies", conditions: "Active problems",
+      immunizations: "Immunizations", results: "Recent results", procedures: "Procedures" };
+
+    Array.prototype.forEach.call(document.querySelectorAll("input[data-section]"), function (box) {
+      box.addEventListener("change", onToggle);
+    });
+
+    // Reads the switches. Returns the keys of the sections switched on, in page order.
+    function chosenSections() {
+      return SECTION_ORDER.filter(function (key) {
+        return document.querySelector('input[data-section="' + key + '"]').checked;
+      });
+    }
+
+    // Runs when a switch changes: updates its wording ("Included" or "Not included"),
+    // removes any QR code made with the old choice, and re-checks the button.
+    function onToggle(event) {
+      var box = event.target;
+      box.parentNode.querySelector(".toggle-text").textContent =
+        box.checked ? "Included in shared summary" : "Not included in shared summary";
+      onSelectionChanged();
+    }
+
+    // Runs after any change to what will be shared (a switch or the problem filter):
+    // removes a QR code made with the old choice and re-checks the button.
+    function onSelectionChanged() {
+      var cleared = clearLink();
+      updateShareState();
+      if (cleared && !document.getElementById("share").disabled) {
+        document.getElementById("share-status").textContent = "You changed what is included. Create a new QR code and link.";
+      }
+    }
+
+    // Hides the QR code and link so an old code never shows a different selection.
+    // Returns true if there was one to remove.
+    function clearLink() {
+      var had = !document.getElementById("qr-box").hidden;
+      document.getElementById("qr-box").hidden = true;
+      document.getElementById("qr").textContent = "";
+      document.getElementById("share-link").hidden = true;
+      document.getElementById("share-link").value = "";
+      document.getElementById("share-link-label").hidden = true;
+      document.getElementById("copy-link").hidden = true;
+      return had;
+    }
+
+    // Shows "Included in the shared summary: Patient details, Active problems, ..."
+    function updateIncludesLine() {
+      var names = ["Patient details"].concat(chosenSections().map(function (key) {
+        var name = SECTION_NAMES[key];
+        // When the problem filter is on, only the filtered problems are shared.
+        if (key === "conditions" && problemFilter.length) name += " (" + problemFilter.join(", ") + " only)";
+        return name;
+      }));
+      document.getElementById("share-includes").textContent = "Included in the shared summary: " + names.join(", ") + ".";
+    }
+
+    // Turns the button on only when the patient details and every switched-on
+    // section loaded, so a link never carries a half-loaded record.
+    function updateShareState() {
+      updateIncludesLine();
+      if (!loadingFinished || creating) return;
+      var missing = [];
+      if (!shareData.patient) missing.push("patient details");
+      chosenSections().forEach(function (key) { if (!shareData[key]) missing.push(SECTION_NAMES[key].toLowerCase()); });
+      var button = document.getElementById("share");
+      var status = document.getElementById("share-status");
+      if (missing.length) {
+        button.disabled = true;
+        status.textContent = "A link cannot be made yet because these did not load: " + missing.join(", ")
+          + ". Switch those sections off, or sign in again.";
+      } else {
+        button.disabled = false;
+        status.textContent = "";
+      }
+    }
+
+    // Returns the loaded data with the problem list limited to what the filter shows,
+    // so the QR code carries exactly what is on screen.
+    function currentShareData() {
+      var copy = Object.assign({}, shareData);
+      copy.conditions = shareData.conditions ? visibleProblems() : null;
+      return copy;
+    }
 
     document.getElementById("share").addEventListener("click", function () {
-      createHealthLink(shareData).catch(function (error) {
-        document.getElementById("share-status").textContent = "Error: " + ((error && error.message) || String(error));
-        document.getElementById("share").disabled = false;
-      });
+      creating = true;
+      createHealthLink(currentShareData(), chosenSections())
+        .catch(function (error) {
+          document.getElementById("share-status").textContent = "Error: " + ((error && error.message) || String(error));
+          document.getElementById("share").disabled = false;
+        })
+        .then(function () { creating = false; });
     });
 
     document.getElementById("copy-link").addEventListener("click", copyLink);
@@ -781,16 +1187,16 @@
     // SMART Health Link: encrypts the summary in the browser, hosts the encrypted
     // file on the public SHL demo API, then puts that manifest URL in the link.
     // Requests: POST to api.vaxx.link (create link, upload file). No FHIR writes.
-    // Reads: the Patient and Observation resources already loaded.
+    // Reads: the Patient plus the sections the patient switched on (already loaded).
     // The student should see: progress text, then a link box and a QR code to scan.
     // Spec: https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html
-    async function createHealthLink(data) {
+    async function createHealthLink(data, chosen) {
       var status = document.getElementById("share-status");
       var button = document.getElementById("share");
       button.disabled = true;
       status.textContent = "Encrypting the summary…";
       var jose = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
-      var bundle = ipsBundle(data);
+      var bundle = ipsBundle(data, chosen);
       var keyBytes = crypto.getRandomValues(new Uint8Array(32));
       var key = base64url(keyBytes);
       var token = await new jose.CompactEncrypt(new TextEncoder().encode(JSON.stringify(bundle)))
@@ -843,14 +1249,17 @@
       new QRCode(holder, { text: text, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.L });
     }
 
-    // Builds an International Patient Summary document from the Patient and the
-    // resources shown on this page (Observation, Condition, AllergyIntolerance,
-    // MedicationRequest, Immunization). Nothing is added that the app did not read.
-    // References to the patient are pointed at the Patient inside the document, and
-    // references to resources that are not in the document are removed.
-    // A section with no items says "unavailable: none recorded in the source record".
+    // Builds an International Patient Summary document from the Patient and only the
+    // sections switched on (MedicationRequest, AllergyIntolerance, Condition, Immunization,
+    // Observation, Procedure), exactly as shown on the page (including the problem filter). Nothing else is added.
+    // References to the patient point at the Patient inside the document, and references
+    // to resources that are not in the document are removed.
+    // A switched-on section with no items says "unavailable: none recorded". Problems,
+    // allergies and medications that are switched off stay in the document as
+    // "withheld by the patient", so a reader is not told there are none. Immunizations,
+    // results and procedures that are switched off are left out.
     // Returns a FHIR Bundle of type "document".
-    function ipsBundle(data) {
+    function ipsBundle(data, chosen) {
       var patientEntry = entry(JSON.parse(JSON.stringify(data.patient)));
 
       function entriesFor(list, patientField) {
@@ -862,11 +1271,26 @@
         });
       }
 
-      var problems = entriesFor(data.conditions, "subject");
-      var allergies = entriesFor(data.allergies, "patient");
-      var medications = entriesFor(data.medications, "subject");
-      var immunizations = entriesFor(data.immunizations, "patient");
-      var results = entriesFor(data.observations, "subject");
+      var parts = [
+        { key: "medications", title: "Medications", code: "10160-0", field: "subject", list: data.medications, required: true },
+        { key: "allergies", title: "Allergies and intolerances", code: "48765-2", field: "patient", list: data.allergies, required: true },
+        { key: "conditions", title: "Problems", code: "11450-4", field: "subject", list: data.conditions, required: true },
+        { key: "immunizations", title: "Immunizations", code: "11369-6", field: "patient", list: data.immunizations, required: false },
+        { key: "results", title: "Results", code: "30954-2", field: "subject", list: data.results && data.results.resources, required: false },
+        { key: "procedures", title: "History of procedures", code: "47519-4", field: "subject", list: data.procedures, required: false }
+      ];
+
+      var sections = [];
+      var included = [];
+      parts.forEach(function (part) {
+        if (chosen.indexOf(part.key) !== -1) {
+          var made = entriesFor(part.list || [], part.field);
+          sections.push(section(part.title, part.code, made));
+          included = included.concat(made);
+        } else if (part.required) {
+          sections.push(withheldSection(part.title, part.code));
+        }
+      });
 
       var composition = {
         resourceType: "Composition",
@@ -876,20 +1300,14 @@
         date: new Date().toISOString(),
         title: "Patient summary for care transition",
         author: [{ display: "SMART Patient App" }],
-        section: [
-          section("Problems", "11450-4", problems),
-          section("Allergies and intolerances", "48765-2", allergies),
-          section("Medications", "10160-0", medications),
-          section("Immunizations", "11369-6", immunizations),
-          section("Results", "30954-2", results)
-        ]
+        section: sections
       };
 
       return {
         resourceType: "Bundle",
         type: "document",
         timestamp: new Date().toISOString(),
-        entry: [entry(composition), patientEntry].concat(problems, allergies, medications, immunizations, results)
+        entry: [entry(composition), patientEntry].concat(included)
       };
     }
 
@@ -922,10 +1340,22 @@
       } else {
         result.emptyReason = {
           coding: [{ system: "http://terminology.hl7.org/CodeSystem/list-empty-reason", code: "unavailable", display: "Unavailable" }],
-          text: "None recorded in the source record"
+          text: "None recorded"
         };
       }
       return result;
+    }
+
+    // A section the patient chose not to share. Says "withheld", not "none".
+    function withheldSection(title, code) {
+      return {
+        title: title,
+        code: loinc(code, title),
+        emptyReason: {
+          coding: [{ system: "http://terminology.hl7.org/CodeSystem/list-empty-reason", code: "withheld", display: "Withheld" }],
+          text: "Not shared by the patient"
+        }
+      };
     }
 
     function loinc(code, display) {
