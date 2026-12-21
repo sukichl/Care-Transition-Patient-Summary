@@ -24,7 +24,7 @@ All data is **synthetic** (SMART Health IT sandbox).
 1. Open the first URL above. `launch.html` sends you to the sandbox automatically.
 2. On the sandbox screens, choose a patient, then log in and provide the required permissions.
 3. You return to the app (`index.html`). **Success looks like:** the heading "My health summary", a Patient card (name, gender, birth date, age), sections for hospital stays, care plan, medications, allergies, problems, immunizations, results and procedures, and a "Share with your care team" card at the bottom.
-4. **Try this:** in the Share card, click **Create QR code and link**, then scan the QR code with a phone (or click **Copy link** and open it in a browser).
+4. **Try this:** use the switch on each section to choose whether it is included in the shared summary ("Included in shared summary" or "Not included"). The patient section is always included. Then, in the Share card, click **Create QR code and link**, then scan the QR code with a phone (or click **Copy link** and open it in a browser).
 
 If a section shows "Error:", sign out and sign in again from `launch.html`.
 
@@ -89,7 +89,7 @@ Note: all scopes are read-only, with no write access.
 - The app uses plain labels, and every number is shown with its unit and date. Blood pressure shows both the systolic and the diastolic value.
 - When a name, gender or date is missing, the app shows "Not recorded". When a test result has no number, the app leaves that test out instead of showing a blank.
 - Each section has its own empty message, for example "No active allergies recorded". This means the server returned no matching records, and it does not establish that the patient has none.
-- When the patient switches off the allergy, medication or problems section, the shared summary marks it as "withheld by the patient" and never as "none". The app never writes "no known allergies".
+- When the patient switches off the allergy, medication or problems section, the shared summary marks it as "withheld by the patient" and never as "none". 
 - When a request fails, the app shows "Error:" in that section only. While a switched-on section has failed to load, the share button is blocked and gives the reason.
 
 ---
