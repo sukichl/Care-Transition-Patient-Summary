@@ -89,7 +89,6 @@ Note: all scopes are read-only, with no write access.
 - The app uses plain labels, and every number is shown with its unit and date. Blood pressure shows both the systolic and the diastolic value.
 - When a name, gender or date is missing, the app shows "Not recorded". When a test result has no number, the app leaves that test out instead of showing a blank.
 - Each section has its own empty message, for example "No active allergies recorded". This means the server returned no matching records, and it does not establish that the patient has none.
-- When the patient switches off the allergy, medication or problems section, the shared summary marks it as "withheld by the patient" and never as "none". 
 - When a request fails, the app shows "Error:" in that section only. While a switched-on section has failed to load, the share button is blocked and gives the reason.
 
 ---
