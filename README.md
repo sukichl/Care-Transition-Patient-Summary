@@ -4,7 +4,7 @@ A patient-facing SMART on FHIR app. It shows a patient the essential clinical in
 
 | | |
 | --- | --- |
-| **App (start here)** | https://sukichl.github.io/Care-Transition-Patient-Summary/launch.html |
+| **App (start here)** | https://sukichl.github.io/Care-Transition-Patient-Summary/ |
 | **Repository** | https://github.com/sukichl/Care-Transition-Patient-Summary |
 
 All data is **synthetic** (SMART Health IT sandbox).
